@@ -1,0 +1,36 @@
+@* Formulario compartido para crear y editar cursos con validación MVC. *@
+@model CursoFormularioViewModel
+@{
+    var esCreacion = ViewData["EsCreacion"] is true;
+    var cursoId = ViewContext.RouteData.Values["cursoId"];
+}
+
+<section class="panel admin-form-panel">
+    <form asp-action="@(esCreacion ? "Crear" : "Editar")" asp-route-cursoId="@cursoId"
+          method="post" data-loading-message="@(esCreacion ? "Creando curso…" : "Guardando curso…")">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="validation-summary" role="alert"></div>
+        <div class="admin-form-grid">
+            <div class="form-field">
+                <label asp-for="Nombre"></label>
+                <input asp-for="Nombre" class="portal-input" maxlength="150"
+                       placeholder="Ej. Logística Internacional" autocomplete="off" />
+                <span asp-validation-for="Nombre" class="field-error"></span>
+            </div>
+            <div class="form-field">
+                <label asp-for="PeriodoAcademico"></label>
+                <input asp-for="PeriodoAcademico" class="portal-input" maxlength="20"
+                       placeholder="Ej. 2026-S2" autocomplete="off" />
+                <span asp-validation-for="PeriodoAcademico" class="field-error"></span>
+            </div>
+        </div>
+        <p class="field-hint">Al crear el curso se generará un grupo personal para que puedas asignar estudiantes.</p>
+        <div class="admin-form-actions">
+            <a class="button button-secondary" asp-action="@(esCreacion ? "Index" : "Detalle")"
+               asp-route-cursoId="@(esCreacion ? null : cursoId)">Cancelar</a>
+            <button class="button button-primary" type="submit">
+                @(esCreacion ? "Crear curso" : "Guardar cambios")
+            </button>
+        </div>
+    </form>
+</section>

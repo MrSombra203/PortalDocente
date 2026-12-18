@@ -1,0 +1,25 @@
+@* El docente propietario puede actualizar los campos definidos para el curso. *@
+@model CursoFormularioViewModel
+@{
+    ViewData["Title"] = "Editar curso";
+    ViewData["EsCreacion"] = false;
+}
+
+<nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a asp-action="Index">Cursos</a><span aria-hidden="true">/</span>
+    <span aria-current="page">Editar curso</span>
+</nav>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ORGANIZACIÓN ACADÉMICA</p>
+        <h1>Editar curso</h1>
+        <p class="page-subtitle">Actualiza el nombre o período académico del curso.</p>
+    </div>
+</section>
+
+<partial name="_FormularioCurso" model="Model" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

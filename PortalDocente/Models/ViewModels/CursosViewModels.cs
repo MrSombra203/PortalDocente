@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace PortalDocente.Models.ViewModels;
 
 public class CursosIndexViewModel
@@ -12,6 +14,20 @@ public class CursoResumenViewModel
     public string Nombre { get; set; } = string.Empty;
     public string PeriodoAcademico { get; set; } = string.Empty;
     public int TotalEstudiantes { get; set; }
+    public bool PuedeAdministrar { get; set; }
+}
+
+public class CursoFormularioViewModel
+{
+    [Required(ErrorMessage = "Ingresa el nombre del curso.")]
+    [StringLength(150, ErrorMessage = "El nombre no puede superar los 150 caracteres.")]
+    [Display(Name = "Nombre del curso")]
+    public string Nombre { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Ingresa el período académico.")]
+    [StringLength(20, ErrorMessage = "El período académico no puede superar los 20 caracteres.")]
+    [Display(Name = "Período académico")]
+    public string PeriodoAcademico { get; set; } = string.Empty;
 }
 
 public class CursoDetalleViewModel
@@ -22,6 +38,7 @@ public class CursoDetalleViewModel
     public int TotalEstudiantes { get; set; }
     public int TotalPartidas { get; set; }
     public decimal? PromedioPuntuacion { get; set; }
+    public bool PuedeAdministrar { get; set; }
     public IReadOnlyList<CohorteCursoViewModel> Cohortes { get; set; }
         = Array.Empty<CohorteCursoViewModel>();
 }

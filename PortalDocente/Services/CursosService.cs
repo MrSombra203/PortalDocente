@@ -22,24 +22,33 @@ public sealed class CursosService : ICursosService
     public async Task<CursosIndexViewModel> ListarAsync(
         Guid docenteId, CancellationToken cancellationToken = default)
     {
+        var cohortesVisibles = await CohortesVisibles(docenteId)
+            .Select(cohorte => new { cohorte.Id, cohorte.CursoId, cohorte.DocenteId })
+            .ToListAsync(cancellationToken);
+        var cohortesIds = cohortesVisibles.Select(cohorte => cohorte.Id).ToArray();
+        var cursosIds = cohortesVisibles.Select(cohorte => cohorte.CursoId).Distinct().ToArray();
+        var cursosAdministrablesIds = cohortesVisibles
+            .Where(cohorte => cohorte.DocenteId == docenteId)
+            .Select(cohorte => cohorte.CursoId)
+            .Distinct()
+            .ToArray();
         var cursos = await _db.Cursos
             .AsNoTracking()
+            .Where(curso => cursosIds.Contains(curso.Id))
             .OrderBy(curso => curso.Nombre)
             .ThenBy(curso => curso.PeriodoAcademico)
             .Select(curso => new CursoResumenViewModel
             {
                 Id = curso.Id,
                 Nombre = curso.Nombre,
-                PeriodoAcademico = curso.PeriodoAcademico
+                PeriodoAcademico = curso.PeriodoAcademico,
+                PuedeAdministrar = cursosAdministrablesIds.Contains(curso.Id)
             })
             .ToListAsync(cancellationToken);
 
         if (cursos.Count == 0)
             return new CursosIndexViewModel();
 
-        var cohortesIds = await CohortesVisibles(docenteId)
-            .Select(cohorte => cohorte.Id)
-            .ToArrayAsync(cancellationToken);
         var conteos = await _db.CursosEstudiantes
             .AsNoTracking()
             .Where(matricula =>
@@ -60,12 +69,128 @@ public sealed class CursosService : ICursosService
         return new CursosIndexViewModel { Cursos = cursos };
     }
 
+    public async Task<CursoFormularioViewModel?> ObtenerFormularioEdicionAsync(
+        Guid docenteId, Guid cursoId, CancellationToken cancellationToken = default) =>
+        await _db.Cursos
+            .AsNoTracking()
+            .Where(curso => curso.Id == cursoId &&
+                _db.Cohortes.Any(cohorte =>
+                    cohorte.CursoId == cursoId && cohorte.DocenteId == docenteId))
+            .Select(curso => new CursoFormularioViewModel
+            {
+                Nombre = curso.Nombre,
+                PeriodoAcademico = curso.PeriodoAcademico
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ResultadoCurso> CrearCursoAsync(
+        Guid docenteId,
+        string nombre,
+        string periodoAcademico,
+        CancellationToken cancellationToken = default)
+    {
+        var validacion = ValidarDatosCurso(nombre, periodoAcademico);
+        if (validacion.Error != null)
+            return new ResultadoCurso(null, validacion.Error);
+
+        await using var transaccion = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+
+        if (!await _db.Docentes.AnyAsync(docente => docente.Id == docenteId, cancellationToken))
+            return new ResultadoCurso(null, "No se encontró el perfil del docente.");
+
+        if (await _db.Cursos.AnyAsync(curso =>
+                curso.Nombre == validacion.Nombre &&
+                curso.PeriodoAcademico == validacion.PeriodoAcademico,
+                cancellationToken))
+            return new ResultadoCurso(null, "Ya existe un curso con ese nombre y período académico.");
+
+        var ahora = DateTimeOffset.UtcNow;
+        var cursoNuevo = new Curso
+        {
+            Id = Guid.NewGuid(),
+            Nombre = validacion.Nombre,
+            PeriodoAcademico = validacion.PeriodoAcademico,
+            CreadoEn = ahora
+        };
+        var identificadorDocente = docenteId.ToString("N")[..8];
+        var cohorteNueva = new Cohorte
+        {
+            Id = Guid.NewGuid(),
+            CursoId = cursoNuevo.Id,
+            Curso = cursoNuevo,
+            DocenteId = docenteId,
+            Nombre = $"Grupo personal {identificadorDocente}",
+            CreadoEn = ahora
+        };
+        _db.Cursos.Add(cursoNuevo);
+        _db.Cohortes.Add(cohorteNueva);
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            if (transaccion != null)
+                await transaccion.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (EsConflictoDeUnicidad(exception))
+        {
+            return new ResultadoCurso(
+                null, "Ya existe un curso con ese nombre y período académico.");
+        }
+
+        return new ResultadoCurso(cursoNuevo.Id);
+    }
+
+    public async Task<ResultadoCurso> ActualizarCursoAsync(
+        Guid docenteId,
+        Guid cursoId,
+        string nombre,
+        string periodoAcademico,
+        CancellationToken cancellationToken = default)
+    {
+        var curso = await _db.Cursos
+            .SingleOrDefaultAsync(item => item.Id == cursoId, cancellationToken);
+        if (curso == null ||
+            !await _db.Cohortes.AnyAsync(cohorte =>
+                cohorte.CursoId == cursoId && cohorte.DocenteId == docenteId,
+                cancellationToken))
+            return new ResultadoCurso(null, NoEncontrado: true);
+
+        var validacion = ValidarDatosCurso(nombre, periodoAcademico);
+        if (validacion.Error != null)
+            return new ResultadoCurso(cursoId, validacion.Error);
+
+        if (await _db.Cursos.AnyAsync(item =>
+                item.Id != cursoId &&
+                item.Nombre == validacion.Nombre &&
+                item.PeriodoAcademico == validacion.PeriodoAcademico,
+                cancellationToken))
+            return new ResultadoCurso(
+                cursoId, "Ya existe un curso con ese nombre y período académico.");
+
+        curso.Nombre = validacion.Nombre;
+        curso.PeriodoAcademico = validacion.PeriodoAcademico;
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (EsConflictoDeUnicidad(exception))
+        {
+            return new ResultadoCurso(
+                cursoId, "Ya existe un curso con ese nombre y período académico.");
+        }
+
+        return new ResultadoCurso(cursoId);
+    }
+
     public async Task<CursoDetalleViewModel?> ObtenerDetalleAsync(
         Guid docenteId, Guid cursoId, CancellationToken cancellationToken = default)
     {
         var curso = await _db.Cursos
             .AsNoTracking()
-            .Where(item => item.Id == cursoId)
+            .Where(item => item.Id == cursoId &&
+                CohortesVisibles(docenteId).Any(cohorte => cohorte.CursoId == item.Id))
             .Select(item => new { item.Id, item.Nombre, item.PeriodoAcademico })
             .SingleOrDefaultAsync(cancellationToken);
         if (curso == null)
@@ -159,6 +284,7 @@ public sealed class CursosService : ICursosService
             TotalEstudiantes = estudiantes,
             TotalPartidas = totalPartidas,
             PromedioPuntuacion = cantidadKpis == 0 ? null : sumaPuntuaciones / cantidadKpis,
+            PuedeAdministrar = cohortes.Any(cohorte => cohorte.PuedeAdministrar),
             Cohortes = cohortes.Select(cohorte => new CohorteCursoViewModel
             {
                 Id = cohorte.Id,
@@ -179,7 +305,8 @@ public sealed class CursosService : ICursosService
     {
         var curso = await _db.Cursos
             .AsNoTracking()
-            .Where(item => item.Id == cursoId)
+            .Where(item => item.Id == cursoId &&
+                CohortesVisibles(docenteId).Any(cohorte => cohorte.CursoId == item.Id))
             .Select(item => new { item.Nombre, item.PeriodoAcademico })
             .SingleOrDefaultAsync(cancellationToken);
         if (curso == null)
@@ -271,7 +398,9 @@ public sealed class CursosService : ICursosService
             : null;
 
         var cursoExiste = await _db.Cursos.AnyAsync(curso => curso.Id == cursoId, cancellationToken);
-        if (!cursoExiste)
+        if (!cursoExiste ||
+            !await CohortesVisibles(docenteId)
+                .AnyAsync(cohorte => cohorte.CursoId == cursoId, cancellationToken))
             return new ResultadoAsignacionEstudiantes(0, 0, "No se encontró el curso.");
 
         var docenteExiste = await _db.Docentes.AnyAsync(docente => docente.Id == docenteId, cancellationToken);
@@ -386,6 +515,23 @@ public sealed class CursosService : ICursosService
             cohorte.DocenteId == docenteId ||
             _db.CohortesDocentes.Any(asignacion =>
                 asignacion.CohorteId == cohorte.Id && asignacion.DocenteId == docenteId));
+
+    private static (string Nombre, string PeriodoAcademico, string? Error) ValidarDatosCurso(
+        string? nombre, string? periodoAcademico)
+    {
+        var nombreNormalizado = nombre?.Trim() ?? string.Empty;
+        var periodoNormalizado = periodoAcademico?.Trim() ?? string.Empty;
+        if (nombreNormalizado.Length == 0)
+            return (nombreNormalizado, periodoNormalizado, "Ingresa el nombre del curso.");
+        if (nombreNormalizado.Length > 150)
+            return (nombreNormalizado, periodoNormalizado, "El nombre no puede superar los 150 caracteres.");
+        if (periodoNormalizado.Length == 0)
+            return (nombreNormalizado, periodoNormalizado, "Ingresa el período académico.");
+        if (periodoNormalizado.Length > 20)
+            return (nombreNormalizado, periodoNormalizado, "El período académico no puede superar los 20 caracteres.");
+
+        return (nombreNormalizado, periodoNormalizado, null);
+    }
 
     private static bool EsConflictoDeUnicidad(DbUpdateException exception) =>
         exception.GetBaseException() is PostgresException

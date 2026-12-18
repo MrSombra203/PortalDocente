@@ -9,6 +9,143 @@ namespace PortalDocente.Tests.Services;
 public class CursosServiceTests
 {
     [Fact]
+    public async Task CrearCursoAsync_CreaCursoGrupoPropioYDetalleInicialSinEstadisticas()
+    {
+        await using var db = CrearBaseDeDatos();
+        await ProgresoConsultaTestData.SeedAsync(db, 0);
+        var servicio = new CursosService(db);
+
+        var resultado = await servicio.CrearCursoAsync(
+            ProgresoConsultaTestData.DocenteId, "Logística Internacional", "2026-S2");
+
+        Assert.Null(resultado.Error);
+        Assert.NotNull(resultado.CursoId);
+        var curso = await db.Cursos.SingleAsync(item => item.Id == resultado.CursoId);
+        var cohorte = await db.Cohortes.SingleAsync(item => item.CursoId == curso.Id);
+        Assert.Equal("Logística Internacional", curso.Nombre);
+        Assert.Equal("2026-S2", curso.PeriodoAcademico);
+        Assert.Equal(ProgresoConsultaTestData.DocenteId, cohorte.DocenteId);
+        Assert.StartsWith("Grupo personal ", cohorte.Nombre);
+
+        var detalle = await servicio.ObtenerDetalleAsync(
+            ProgresoConsultaTestData.DocenteId, curso.Id);
+        Assert.NotNull(detalle);
+        Assert.Equal(0, detalle.TotalEstudiantes);
+        Assert.Equal(0, detalle.TotalPartidas);
+        Assert.Null(detalle.PromedioPuntuacion);
+        Assert.Empty(Assert.Single(detalle.Cohortes).Estudiantes);
+
+        var listado = await servicio.ListarAsync(ProgresoConsultaTestData.DocenteId);
+        Assert.Contains(listado.Cursos, item => item.Id == curso.Id);
+    }
+
+    [Fact]
+    public async Task ActualizarCursoAsync_SoloPermiteEditarCursosConGrupoPropio()
+    {
+        await using var db = CrearBaseDeDatos();
+        await ProgresoConsultaTestData.SeedAsync(db, 0);
+        var cursoPropio = await db.Cursos.SingleAsync();
+        var fecha = DateTimeOffset.UtcNow;
+        var otroUsuario = CrearUsuario("otro-docente@example.test", "Otro docente");
+        var otroDocente = new Docente
+        {
+            Id = Guid.NewGuid(),
+            UsuarioId = otroUsuario.Id,
+            Usuario = otroUsuario,
+            CreadoEn = fecha
+        };
+        var cursoAjeno = new Curso
+        {
+            Id = Guid.NewGuid(),
+            Nombre = "Curso ajeno",
+            PeriodoAcademico = "2026-S2",
+            CreadoEn = fecha
+        };
+        db.AddRange(otroUsuario, otroDocente, cursoAjeno);
+        db.Cohortes.Add(new Cohorte
+        {
+            Id = Guid.NewGuid(),
+            CursoId = cursoAjeno.Id,
+            Curso = cursoAjeno,
+            DocenteId = otroDocente.Id,
+            Docente = otroDocente,
+            Nombre = "Grupo del otro docente",
+            CreadoEn = fecha
+        });
+        await db.SaveChangesAsync();
+
+        var servicio = new CursosService(db);
+        var actualizado = await servicio.ActualizarCursoAsync(
+            ProgresoConsultaTestData.DocenteId, cursoPropio.Id, "Curso editado", "2027-S1");
+
+        Assert.Null(actualizado.Error);
+        Assert.Equal(cursoPropio.Id, actualizado.CursoId);
+        Assert.Equal("Curso editado", cursoPropio.Nombre);
+        Assert.Equal("2027-S1", cursoPropio.PeriodoAcademico);
+
+        var edicionAjena = await servicio.ObtenerFormularioEdicionAsync(
+            ProgresoConsultaTestData.DocenteId, cursoAjeno.Id);
+        Assert.Null(edicionAjena);
+        var intentoAjeno = await servicio.ActualizarCursoAsync(
+            ProgresoConsultaTestData.DocenteId, cursoAjeno.Id, "No autorizado", "2027-S1");
+        Assert.True(intentoAjeno.NoEncontrado);
+        Assert.Equal("Curso ajeno", cursoAjeno.Nombre);
+
+        var listado = await servicio.ListarAsync(ProgresoConsultaTestData.DocenteId);
+        Assert.DoesNotContain(listado.Cursos, item => item.Id == cursoAjeno.Id);
+        Assert.Null(await servicio.ObtenerDetalleAsync(
+            ProgresoConsultaTestData.DocenteId, cursoAjeno.Id));
+    }
+
+    [Fact]
+    public async Task CrearCursoAsync_RechazaNombreYPeriodoDuplicados()
+    {
+        await using var db = CrearBaseDeDatos();
+        await ProgresoConsultaTestData.SeedAsync(db, 0);
+        var servicio = new CursosService(db);
+
+        var resultado = await servicio.CrearCursoAsync(
+            ProgresoConsultaTestData.DocenteId, "Curso de pruebas", "periodo-test");
+
+        Assert.Null(resultado.CursoId);
+        Assert.NotNull(resultado.Error);
+        Assert.Single(db.Cursos);
+
+        var vacio = await servicio.CrearCursoAsync(
+            ProgresoConsultaTestData.DocenteId, " ", " ");
+        Assert.Null(vacio.CursoId);
+        Assert.NotNull(vacio.Error);
+        Assert.Single(db.Cursos);
+    }
+
+    [Fact]
+    public async Task AsignarAsync_RechazaCursoSinAccesoExplicito()
+    {
+        await using var db = CrearBaseDeDatos();
+        await ProgresoConsultaTestData.SeedAsync(db, 0);
+        var fecha = DateTimeOffset.UtcNow;
+        var cursoAjeno = new Curso
+        {
+            Id = Guid.NewGuid(),
+            Nombre = "Curso ajeno",
+            PeriodoAcademico = "2026-S2",
+            CreadoEn = fecha
+        };
+        db.Cursos.Add(cursoAjeno);
+        await db.SaveChangesAsync();
+
+        var servicio = new CursosService(db);
+        var detalle = await servicio.ObtenerDetalleAsync(
+            ProgresoConsultaTestData.DocenteId, cursoAjeno.Id);
+        var asignacion = await servicio.AsignarAsync(
+            ProgresoConsultaTestData.DocenteId, cursoAjeno.Id, null, [Guid.NewGuid()]);
+
+        Assert.Null(detalle);
+        Assert.NotNull(asignacion.Error);
+        Assert.Empty(await db.Cohortes.Where(item => item.CursoId == cursoAjeno.Id).ToListAsync());
+    }
+
+    [Fact]
     public async Task AsignarAsync_AsignaVariosEstudiantesYElDetalleUsaPartidasReales()
     {
         await using var db = CrearBaseDeDatos();
@@ -151,6 +288,15 @@ public class CursosServiceTests
         await db.SaveChangesAsync();
 
         var servicio = new CursosService(db);
+        var cursoCompartidoVisible = await servicio.ObtenerDetalleAsync(
+            docenteId, cursoCompartido.Id);
+        Assert.NotNull(cursoCompartidoVisible);
+        Assert.False(cursoCompartidoVisible.PuedeAdministrar);
+        Assert.Null(await servicio.ObtenerFormularioEdicionAsync(
+            docenteId, cursoCompartido.Id));
+        var cursosVisibles = await servicio.ListarAsync(docenteId);
+        Assert.Contains(cursosVisibles.Cursos, curso => curso.Id == cursoCompartido.Id);
+
         var asignacion = await servicio.AsignarAsync(
             docenteId, cursoCompartido.Id, null, [estudiante.Id]);
 

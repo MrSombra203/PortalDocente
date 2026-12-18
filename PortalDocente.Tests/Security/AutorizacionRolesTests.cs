@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using PortalDocente.Controllers;
 using PortalDocente.Controllers.Api;
 using PortalDocente.Data;
+using PortalDocente.Models.ViewModels;
 using PortalDocente.Security;
 using PortalDocente.Tests.Services;
 using Xunit;
@@ -35,6 +37,22 @@ public class AutorizacionRolesTests
             ClaimsPrincipalExtensions.RolAdmin,
             typeof(AdminUsuariosController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>().Single().Roles);
+    }
+
+    [Fact]
+    public void FormulariosDeCrearYEditarCursoValidanAntiforgery()
+    {
+        var accionesPostCurso = typeof(CursosController).GetMethods()
+            .Where(metodo =>
+                metodo.Name is nameof(CursosController.Crear) or nameof(CursosController.Editar) &&
+                metodo.GetParameters().Any(parametro =>
+                    parametro.ParameterType == typeof(CursoFormularioViewModel)))
+            .ToArray();
+
+        Assert.Equal(2, accionesPostCurso.Length);
+        Assert.All(accionesPostCurso, metodo =>
+            Assert.NotNull(metodo.GetCustomAttributes(
+                typeof(ValidateAntiForgeryTokenAttribute), true).SingleOrDefault()));
     }
 
     [Fact]

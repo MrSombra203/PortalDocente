@@ -1,0 +1,25 @@
+@* Formulario para registrar un curso y su grupo inicial del docente actual. *@
+@model CursoFormularioViewModel
+@{
+    ViewData["Title"] = "Crear curso";
+    ViewData["EsCreacion"] = true;
+}
+
+<nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a asp-action="Index">Cursos</a><span aria-hidden="true">/</span>
+    <span aria-current="page">Crear curso</span>
+</nav>
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ORGANIZACIÓN ACADÉMICA</p>
+        <h1>Crear curso</h1>
+        <p class="page-subtitle">Registra un curso para organizar estudiantes y consultar su progreso.</p>
+    </div>
+</section>
+
+<partial name="_FormularioCurso" model="Model" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

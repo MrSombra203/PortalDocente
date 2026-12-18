@@ -24,9 +24,17 @@
         <h1>@Model.Nombre</h1>
         <p class="page-subtitle">@Model.PeriodoAcademico</p>
     </div>
-    <a class="button button-primary" asp-action="Asignar" asp-route-cursoId="@Model.Id">
-        Asignar estudiantes
-    </a>
+    <div class="admin-user-actions">
+        @if (Model.PuedeAdministrar)
+        {
+            <a class="button button-secondary" asp-action="Editar" asp-route-cursoId="@Model.Id">
+                Editar curso
+            </a>
+        }
+        <a class="button button-primary" asp-action="Asignar" asp-route-cursoId="@Model.Id">
+            Asignar estudiantes
+        </a>
+    </div>
 </section>
 
 <section class="metric-grid" aria-label="Resumen del curso">
