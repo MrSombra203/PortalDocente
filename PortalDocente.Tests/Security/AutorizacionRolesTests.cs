@@ -28,6 +28,10 @@ public class AutorizacionRolesTests
             typeof(EstudiantesController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>().Single().Roles);
         Assert.Equal(
+            ClaimsPrincipalExtensions.RolDocente,
+            typeof(CursosController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
+                .Cast<AuthorizeAttribute>().Single().Roles);
+        Assert.Equal(
             ClaimsPrincipalExtensions.RolAdmin,
             typeof(AdminUsuariosController).GetCustomAttributes(typeof(AuthorizeAttribute), true)
                 .Cast<AuthorizeAttribute>().Single().Roles);

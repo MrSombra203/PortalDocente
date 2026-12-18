@@ -1,0 +1,126 @@
+@* Muestra el roster autorizado por cohorte y usa partidas/KPI reales para cada estudiante. *@
+@model CursoDetalleViewModel
+@{
+    ViewData["Title"] = Model.Nombre;
+}
+
+<nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a asp-action="Index">Cursos</a><span aria-hidden="true">/</span>
+    <span aria-current="page">@Model.Nombre</span>
+</nav>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="admin-notice admin-notice-success" role="status">@mensaje</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="admin-notice admin-notice-error" role="alert">@error</div>
+}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">SEGUIMIENTO POR CURSO</p>
+        <h1>@Model.Nombre</h1>
+        <p class="page-subtitle">@Model.PeriodoAcademico</p>
+    </div>
+    <a class="button button-primary" asp-action="Asignar" asp-route-cursoId="@Model.Id">
+        Asignar estudiantes
+    </a>
+</section>
+
+<section class="metric-grid" aria-label="Resumen del curso">
+    <article class="metric-card">
+        <div class="metric-icon icon-brand" aria-hidden="true">◎</div>
+        <div><p>Estudiantes</p><strong>@Model.TotalEstudiantes</strong><span>en grupos visibles</span></div>
+    </article>
+    <article class="metric-card">
+        <div class="metric-icon icon-blue" aria-hidden="true">▤</div>
+        <div><p>Partidas registradas</p><strong>@Model.TotalPartidas</strong><span>de estudiantes activos</span></div>
+    </article>
+    <article class="metric-card">
+        <div class="metric-icon icon-orange" aria-hidden="true">★</div>
+        <div>
+            <p>Puntuación promedio</p>
+            <strong>@(Model.PromedioPuntuacion?.ToString("0.0") ?? "—")<small>@(Model.PromedioPuntuacion.HasValue ? " pts" : "")</small></strong>
+            <span>partidas con KPI disponible</span>
+        </div>
+    </article>
+</section>
+
+<section class="panel students-panel">
+    <div class="panel-heading course-heading">
+        <div>
+            <h2>Estudiantes por grupo</h2>
+            <p>Las partidas y los indicadores se limitan a cada grupo visible para ti.</p>
+        </div>
+    </div>
+
+    @if (Model.Cohortes.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>Aún no hay grupos con estudiantes visibles en este curso.</strong>
+            <p>Al asignar los primeros estudiantes se creará un grupo propio para ti; cualquier grupo compartido seguirá siendo solo de consulta.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var cohorte in Model.Cohortes)
+        {
+            <section class="course-cohort-section">
+                <div class="panel-heading">
+                    <div>
+                        <h3>@cohorte.Nombre</h3>
+                        <p>@(cohorte.PuedeAdministrar ? "Grupo administrado por ti" : "Grupo compartido · solo consulta")</p>
+                    </div>
+                    <span class="count-pill">@(cohorte.Estudiantes.Count == 1 ? "1 estudiante" : $"{cohorte.Estudiantes.Count} estudiantes")</span>
+                </div>
+
+                @if (cohorte.Estudiantes.Count == 0)
+                {
+                    <div class="empty-state compact-empty">
+                        <strong>Aún no hay estudiantes activos en este grupo.</strong>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Progreso de @cohorte.Nombre">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Estudiante</th>
+                                    <th scope="col">Partidas</th>
+                                    <th scope="col">Última actividad</th>
+                                    <th scope="col">Puntuación promedio</th>
+                                    <th scope="col"><span class="visually-hidden">Detalle</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var estudiante in cohorte.Estudiantes)
+                                {
+                                    <tr>
+                                        <td>
+                                            <strong>@estudiante.NombreCompleto</strong>
+                                            <small class="table-secondary">
+                                                @estudiante.Correo@(string.IsNullOrWhiteSpace(estudiante.CodigoInstitucional) ? "" : $" · {estudiante.CodigoInstitucional}")
+                                            </small>
+                                        </td>
+                                        <td>@estudiante.Partidas</td>
+                                        <td>@(estudiante.UltimaActividad?.ToLocalTime().ToString("dd/MM/yyyy") ?? "Sin actividad")</td>
+                                        <td>@(estudiante.PromedioPuntuacion?.ToString("0.0") is { } puntos ? $"{puntos} pts" : "—")</td>
+                                        <td>
+                                            <a class="row-link" asp-controller="Estudiantes" asp-action="Progreso"
+                                               asp-route-id="@estudiante.Id">Ver progreso</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </section>
+        }
+    }
+</section>
+
+<p class="table-caption">“Sin actividad” indica que el estudiante aún no tiene partidas registradas en este grupo.</p>

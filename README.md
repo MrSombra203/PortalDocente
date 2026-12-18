@@ -1,6 +1,6 @@
 # Portal Docente UDLA
 
-Portal de consulta para docentes: resumen de actividad, búsqueda y seguimiento de estudiantes, resultados KPI e historial de partidas. Toda la información funcional se consulta desde PostgreSQL. El portal no incluye administración de cursos ni operaciones para crear, editar o eliminar registros.
+Portal para docentes: resumen de actividad, organización de estudiantes por curso, resultados KPI e historial de partidas. Los datos académicos se consultan desde PostgreSQL; las matrículas pueden administrarse desde las pantallas de cursos.
 
 La interfaz utiliza el logotipo institucional en `PortalDocente/wwwroot/images/udla-logo.png` y una paleta de rojo, negro y tonos neutros. La marca conserva sus proporciones; el diseño se adapta a pantallas pequeñas.
 
@@ -53,7 +53,9 @@ Los administradores ingresan únicamente a la gestión de usuarios en `/Admin/Us
 
 Al crear o editar un docente, el administrador puede compartir con él cohortes existentes. El docente propietario conserva su acceso; las cohortes propias no se transfieren. El dashboard, la búsqueda, la paginación y los perfiles consultan los registros de las cohortes propias y compartidas. Un estudiante es visible si tiene una matrícula activa en una de esas cohortes o si sus partidas están asociadas a escenarios de esas cohortes. Para un estudiante sin matrícula activa, solo se muestran las partidas vinculadas a cohortes disponibles para ese docente. Los estados vacíos reflejan que la consulta no encontró registros; no se sustituyen por datos ficticios.
 
-La aplicación no crea ni modifica tablas ni ejecuta migraciones. Antes de desplegar esta versión, ejecuta una vez el script `PortalDocente/Database/20261114_compartir_cohortes_docentes.sql` en la base PostgreSQL para habilitar las asignaciones compartidas. El esquema se administra en PostgreSQL; no ejecutes `dotnet ef database update` para este proyecto. El portal sigue siendo de solo lectura para la información académica.
+Los docentes consultan los cursos existentes desde `/Cursos`; en cada curso pueden buscar y asignar uno o varios estudiantes activos, y revisar el roster por grupo, las partidas, la puntuación promedio y el detalle individual ya disponible. Un estudiante puede estar matriculado en cursos distintos, pero no se duplica su matrícula activa dentro del mismo curso. Si no existe un grupo propio para el docente en un curso, se crea automáticamente al realizar la primera asignación. Los grupos compartidos continúan siendo de solo consulta. Un estudiante sin partidas aparece con cero actividad y sin KPI.
+
+La función reutiliza `cursos`, `cohortes` y `cursos_estudiantes`; no requiere tablas ni migraciones nuevas. La base Neon ya tiene unicidad por estudiante/cohorte y por curso/nombre de cohorte. El script existente `PortalDocente/Database/20261114_compartir_cohortes_docentes.sql` es para habilitar el acceso compartido, no para esta función. El esquema se administra en PostgreSQL; no ejecutes `dotnet ef database update` para este proyecto.
 
 ## Pruebas
 

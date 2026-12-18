@@ -19,6 +19,7 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddHttpClient("NeonServicesHealth", client =>
     client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<IProgresoConsultaService, ProgresoConsultaService>();
+builder.Services.AddScoped<ICursosService, CursosService>();
 builder.Services.AddScoped<IUsuarioAdministracionService, UsuarioAdministracionService>();
 builder.Services.AddScoped<IUsuarioAutenticacionService, UsuarioAutenticacionService>();
 builder.Services.AddScoped<ValidarUsuarioCookieEvents>();

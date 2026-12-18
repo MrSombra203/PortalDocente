@@ -1,0 +1,146 @@
+@* Permite buscar y seleccionar varios estudiantes existentes para un grupo del curso. *@
+@model AsignarEstudiantesViewModel
+@{
+    ViewData["Title"] = "Asignar estudiantes";
+}
+
+<nav class="breadcrumbs" aria-label="Ruta de navegación">
+    <a asp-action="Index">Cursos</a><span aria-hidden="true">/</span>
+    <a asp-action="Detalle" asp-route-cursoId="@Model.CursoId">@Model.CursoNombre</a><span aria-hidden="true">/</span>
+    <span aria-current="page">Asignar estudiantes</span>
+</nav>
+
+@if (TempData["Error"] is string error)
+{
+    <div class="admin-notice admin-notice-error" role="alert">@error</div>
+}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">MATRÍCULA DE ESTUDIANTES</p>
+        <h1>Asignar estudiantes</h1>
+        <p class="page-subtitle">@Model.CursoNombre · @Model.PeriodoAcademico</p>
+    </div>
+</section>
+
+<section class="panel">
+    @if (Model.Cohortes.Count == 0)
+    {
+        <p class="field-hint">Al confirmar, se creará un grupo propio dentro de este curso. Los grupos compartidos no se modifican.</p>
+    }
+
+    <form id="buscar-estudiantes" asp-action="Asignar" asp-route-cursoId="@Model.CursoId" method="get"
+          class="list-search student-search-form" role="search" data-loading-message="Buscando estudiantes…">
+        <label class="student-search-label" for="student-search">Buscar estudiantes activos</label>
+        <div class="student-search-control">
+            <input id="student-search" type="search" name="q" value="@Model.Busqueda"
+                   placeholder="Nombre, correo o código" autocomplete="off" />
+            <span class="student-search-icon" aria-hidden="true">⌕</span>
+        </div>
+        <button class="button button-primary button-small" type="submit">Buscar</button>
+    </form>
+
+    <form id="asignar-estudiantes" asp-action="Asignar" asp-route-cursoId="@Model.CursoId"
+          method="post" data-loading-message="Asignando estudiantes…">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="q" value="@Model.Busqueda" />
+        <input type="hidden" name="pagina" value="@Model.PaginaActual" />
+        @if (Model.Cohortes.Count > 1)
+        {
+            <div class="form-field course-target-group">
+                <label for="cohorteId">Grupo de destino</label>
+                <select id="cohorteId" class="portal-input" name="cohorteId" required>
+                    <option value="">Selecciona un grupo</option>
+                    @foreach (var cohorte in Model.Cohortes)
+                    {
+                        <option value="@cohorte.Id" selected="@(Model.CohorteId == cohorte.Id)">
+                            @cohorte.Nombre
+                        </option>
+                    }
+                </select>
+            </div>
+        }
+        else if (Model.Cohortes.Count == 1)
+        {
+            <input type="hidden" name="cohorteId" value="@Model.Cohortes[0].Id" />
+            <p class="field-hint">Grupo de destino: <strong>@Model.Cohortes[0].Nombre</strong></p>
+        }
+
+        @if (Model.Estudiantes.Count == 0)
+        {
+            <div class="empty-state">
+                @if (!string.IsNullOrWhiteSpace(Model.Busqueda))
+                {
+                    <strong>No encontramos estudiantes disponibles con “@Model.Busqueda”.</strong>
+                    <p>Prueba con otro nombre, correo o código institucional.</p>
+                }
+                else
+                {
+                    <strong>No hay estudiantes disponibles para asignar.</strong>
+                    <p>Los estudiantes que ya pertenecen a este curso no se muestran para evitar duplicados.</p>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Estudiantes disponibles">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col"><span class="visually-hidden">Seleccionar</span></th>
+                            <th scope="col">Estudiante</th>
+                            <th scope="col">Código institucional</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var estudiante in Model.Estudiantes)
+                        {
+                            <tr>
+                                <td>
+                                    <input class="course-student-checkbox" type="checkbox" name="estudianteIds"
+                                           value="@estudiante.Id" id="estudiante-@estudiante.Id" />
+                                </td>
+                                <td>
+                                    <label class="course-student-label" for="estudiante-@estudiante.Id">
+                                        <strong>@estudiante.NombreCompleto</strong>
+                                        <small class="table-secondary">@estudiante.Correo</small>
+                                    </label>
+                                </td>
+                                <td>@(estudiante.CodigoInstitucional ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="table-caption">
+                Mostrando @((Model.PaginaActual - 1) * Model.TamanioPagina + 1)–@Math.Min(Model.PaginaActual * Model.TamanioPagina, Model.TotalEstudiantes)
+                de @Model.TotalEstudiantes estudiantes disponibles.
+            </p>
+            @if (Model.TotalPaginas > 1)
+            {
+                <nav class="pagination" aria-label="Paginación de estudiantes disponibles">
+                    @if (Model.PaginaActual > 1)
+                    {
+                        <a class="pagination-link" asp-action="Asignar" asp-route-cursoId="@Model.CursoId"
+                           asp-route-q="@Model.Busqueda" asp-route-pagina="@(Model.PaginaActual - 1)"
+                           asp-route-cohorteId="@Model.CohorteId">Anterior</a>
+                    }
+                    <span>Página @Model.PaginaActual de @Model.TotalPaginas</span>
+                    @if (Model.PaginaActual < Model.TotalPaginas)
+                    {
+                        <a class="pagination-link" asp-action="Asignar" asp-route-cursoId="@Model.CursoId"
+                           asp-route-q="@Model.Busqueda" asp-route-pagina="@(Model.PaginaActual + 1)"
+                           asp-route-cohorteId="@Model.CohorteId">Siguiente</a>
+                    }
+                </nav>
+            }
+        }
+
+        <div class="admin-form-actions">
+            <a class="button button-secondary" asp-action="Detalle" asp-route-cursoId="@Model.CursoId">Cancelar</a>
+            <button class="button button-primary" type="submit" disabled="@(Model.Estudiantes.Count == 0)">
+                Asignar seleccionados
+            </button>
+        </div>
+    </form>
+</section>

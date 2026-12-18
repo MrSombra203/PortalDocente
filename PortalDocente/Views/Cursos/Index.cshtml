@@ -1,0 +1,54 @@
+@* Lista los cursos existentes y la matrícula visible para el docente autenticado. *@
+@model CursosIndexViewModel
+@{
+    ViewData["Title"] = "Cursos";
+}
+
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">ORGANIZACIÓN ACADÉMICA</p>
+        <h1>Cursos</h1>
+        <p class="page-subtitle">Consulta estudiantes asignados y organiza sus matrículas.</p>
+    </div>
+    <span class="count-pill">@(Model.Cursos.Count == 1 ? "1 curso" : $"{Model.Cursos.Count} cursos")</span>
+</section>
+
+<section class="panel">
+    @if (Model.Cursos.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>No hay cursos registrados.</strong>
+            <p>Cuando existan cursos en el sistema, podrás consultar y organizar sus estudiantes aquí.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Cursos registrados">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Curso</th>
+                        <th scope="col">Período académico</th>
+                        <th scope="col">Estudiantes asignados</th>
+                        <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var curso in Model.Cursos)
+                    {
+                        <tr>
+                            <td><strong>@curso.Nombre</strong></td>
+                            <td>@curso.PeriodoAcademico</td>
+                            <td>@curso.TotalEstudiantes</td>
+                            <td>
+                                <a class="row-link" asp-action="Detalle" asp-route-cursoId="@curso.Id">
+                                    Ver curso <span aria-hidden="true">→</span>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

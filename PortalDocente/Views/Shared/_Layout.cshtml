@@ -48,6 +48,12 @@
                    asp-controller="Estudiantes" asp-action="Index">
                     <span class="sidebar-ico" aria-hidden="true">♙</span> Estudiantes
                 </a>
+                <a class="sidebar-link @(controller == "Cursos" ? "active" : null)"
+                   data-loading-message="Cargando cursos…"
+                   aria-current="@(controller == "Cursos" && action == "Index" ? "page" : null)"
+                   asp-controller="Cursos" asp-action="Index">
+                    <span class="sidebar-ico" aria-hidden="true">▤</span> Cursos
+                </a>
             </div>
         }
         else
@@ -65,8 +71,8 @@
 
         <div class="sidebar-foot">
             <span class="status-dot"></span>
-            <span>@(esDocente ? "Vista de seguimiento" : "Gestión de cuentas")<br />
-                <small>@(esDocente ? "Solo lectura" : "Administración")</small></span>
+            <span>@(esDocente ? "Vista docente" : "Gestión de cuentas")<br />
+                <small>@(esDocente ? "Cursos y seguimiento" : "Administración")</small></span>
         </div>
     </aside>
 
